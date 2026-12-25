@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#081512">
-<title>Sana bir çiçek</title>
-<meta property="og:title" content="Sana bir çiçek">
+<title>Sana bir buket</title>
+<meta property="og:title" content="Sana bir buket">
 <meta property="og:description" content="Açmanı bekliyor.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌹</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -74,7 +74,7 @@ const AYAR = {
 <main id="sahne">
   <canvas id="zerre" aria-hidden="true"></canvas>
   <div id="sozler" aria-hidden="true"></div>
-  <canvas id="gul" role="img" aria-label="Açan kırmızı bir gül"></canvas>
+  <canvas id="gul" role="img" aria-label="Dönen bir gül buketi"></canvas>
   <canvas id="yaprak" aria-hidden="true"></canvas>
   <div id="alt">
     <p id="isim"></p>
@@ -85,24 +85,15 @@ const AYAR = {
 
 <script>
 const DILLER = [
-  ["Seni seviyorum","Türkçe","tr"],["I love you","İngilizce","en"],["Je t'aime","Fransızca","fr"],
-  ["愛してる","Japonca","ja"],["Ti amo","İtalyanca","it"],["Я тебя люблю","Rusça","ru"],
-  ["Te amo","İspanyolca","es"],["사랑해","Korece","ko"],["Ich liebe dich","Almanca","de"],
-  ["أحبك","Arapça","ar"],["Eu te amo","Portekizce","pt"],["Σ' αγαπώ","Yunanca","el"],
-  ["Səni sevirəm","Azerbaycanca","az"],["我爱你","Çince","zh"],["Jag älskar dig","İsveççe","sv"],
-  ["მიყვარხარ","Gürcüce","ka"],["Ik hou van jou","Felemenkçe","nl"],["मुझे तुमसे प्यार है","Hintçe","hi"],
-  ["Szeretlek","Macarca","hu"],["Ez ji te hez dikim","Kürtçe","ku"],["Я тебе кохаю","Ukraynaca","uk"],
-  ["Te iubesc","Rumence","ro"],["دوستت دارم","Farsça","fa"],["Minä rakastan sinua","Fince","fi"],
-  ["Volim te","Hırvatça","hr"],["ฉันรักเธอ","Tayca","th"],["Kocham cię","Lehçe","pl"],
-  ["Обичам те","Bulgarca","bg"],["Mahal kita","Filipince","fil"],["Ég elska þig","İzlandaca","is"],
-  ["Miluji tě","Çekçe","cs"],["আমি তোমাকে ভালোবাসি","Bengalce","bn"],["T'estimo","Katalanca","ca"],
-  ["Jeg elsker deg","Norveççe","no"],["Мен сені сүйемін","Kazakça","kk"],["Të dua","Arnavutça","sq"],
-  ["Nakupenda","Svahili","sw"],["Волим те","Sırpça","sr"],["Maite zaitut","Baskça","eu"],
-  ["Aku cinta kamu","Endonezce","id"],["Ľúbim ťa","Slovakça","sk"],["مجھے تم سے محبت ہے","Urduca","ur"],
-  ["Jeg elsker dig","Danca","da"],["Gráim thú","İrlandaca","ga"],["Men seni sevaman","Özbekçe","uz"],
-  ["Es tevi mīlu","Letonca","lv"],["Ljubim te","Slovence","sl"],["Aš tave myliu","Litvanca","lt"],
-  ["Rwy'n dy garu di","Galce","cy"],["Ma armastan sind","Estonca","et"]
+  ["Seni seviyorum","Türkçe","tr"],["I love you","İngilizce","en"],["我爱你","Çince","zh"],
+  ["मुझे तुमसे प्यार है","Hintçe","hi"],["Te amo","İspanyolca","es"],["أحبك","Arapça","ar"],
+  ["Je t'aime","Fransızca","fr"],["আমি তোমাকে ভালোবাসি","Bengalce","bn"],["Eu te amo","Portekizce","pt"],
+  ["Я тебя люблю","Rusça","ru"],["مجھے تم سے محبت ہے","Urduca","ur"],["Aku cinta kamu","Endonezce","id"],
+  ["Ich liebe dich","Almanca","de"],["愛してる","Japonca","ja"],["Nakupenda","Svahili","sw"],
+  ["사랑해","Korece","ko"],["Ti amo","İtalyanca","it"],["دوستت دارم","Farsça","fa"],
+  ["Mahal kita","Filipince","fil"],["ฉันรักเธอ","Tayca","th"]
 ];
+
 
 const $ = id => document.getElementById(id);
 const sahne = $("sahne");
@@ -116,114 +107,215 @@ $("imza").textContent = AYAR.imza;
 
 let W, H, S, cx, cy, dpr;
 
-/* ---------- Gül (WebGL) ---------- */
+/* ---------- Gül buketi (WebGL) ---------- */
 const VS = `#version 300 es
 precision highp float; precision highp int;
-in vec2 p;
+in vec3 p;                       // yaprak içi konum + yaprak sırası
 uniform int mod_;
-uniform float bloom, yaw, pitch, lift, S, sway;
+uniform float bloom, yaw, pitch, lift, S, sway, nokta;
 uniform vec2 res; uniform float cy;
-uniform vec4 leaf;   // gövdedeki yer, yön, uzunluk, açılma
-out vec3 N; out vec2 uv; out float sy;
+uniform mat3 M; uniform vec3 yer; uniform float boy;
+uniform vec4 ek;
+out vec3 N; out vec3 uv; out float sy; out float derin;
 const float PI = 3.14159265;
+const float ADET = 30.;
 
-vec3 stemC(float t){ return vec3(.32*sin(t*.9)*t*.45, -t, .12*sin(t*1.4)); }
-
-vec3 surf(vec2 q){
-  if (mod_ == 0) {                       // taç yapraklar
-    float x = q.x, th = mix(-2.*PI, 21.*PI, q.y);
-    float b = smoothstep(0., 1., clamp(bloom*1.5 - q.y*.5, 0., 1.));
-    float phi = PI*.5*exp(-th/(8.*PI)) * mix(.2, 1., b);
-    float m = 1. - mod(3.6*th, 2.*PI)/PI;
-    float c = 1.25*m*m - .25;
-    float X = 1. - .5*c*c;
-    float y = 1.95653*x*x*pow(1.27689*x - 1., 2.)*sin(phi);
-    float ruf = .016*sin(th*5.3 + 2.*sin(th*2.3))*x*x*x*x*b;
-    float r = X*(x*sin(phi) + y*cos(phi));
-    float h = X*(x*cos(phi) - y*sin(phi)) + ruf;
-    float g = mix(.55, 1., b);
-    return vec3(r*cos(th), h*.86, r*sin(th))*g*1.12;
-  }
-  if (mod_ == 1) {                       // sap
-    float t = q.x*4.2, a = q.y*2.*PI;
-    float r = .042 + .05*exp(-t*9.);
-    return stemC(t) + vec3(cos(a)*r, 0., sin(a)*r);
-  }
-  float s = q.x, k = q.y*2. - 1.;        // yeşil yapraklar
-  float w = pow(sin(PI*pow(s, .75)), .9)*.27*k*leaf.z*leaf.w;
-  w *= 1. + .05*sin(s*70.);
-  float R = s*leaf.z*leaf.w;
-  float up = (s*.5 - s*s*.62)*leaf.z + abs(w)*.35 + .02*sin(s*16.)*abs(k);
-  float ca = cos(leaf.y), sa = sin(leaf.y);
-  return stemC(leaf.x) + vec3(ca*R - sa*w, up, sa*R + ca*w);
+vec3 gulYaprak(vec3 q){
+  float t = q.z/(ADET - 1.), u = q.x*2. - 1., v = q.y, b = bloom;
+  float az = q.z*2.39996 + sin(q.z*7.3)*.10;
+  float R = (.055 + .50*pow(t, .8))*mix(.42, 1., b);
+  float w = mix(2.0, .80, smoothstep(0., .6, t));
+  float wf = .45 + .55*sin(min(v/.62, 1.)*PI*.5);
+  float a = az + u*w*wf;
+  float ust = 1. - .40*pow(abs(u), 2.4);
+  float vv = v*ust;
+  float acik = smoothstep(.05, 1., t)*b;
+  float uc = smoothstep(.45, 1., vv + .12*u*u*v);
+  float r = .03 + R*pow(sin(min(vv*1.25, 1.)*PI*.5), .75);
+  r += acik*(.10 + .36*t)*uc*uc;
+  r += .012*sin(az*3. + u*3.)*v*v*v*t*b;
+  float H = mix(.88, .74, t) + .05*sin(q.z*3.7);
+  float h = vv*H - acik*(.05 + .30*t)*uc*uc*uc;
+  h += .05*exp(-u*u*14.)*pow(v, 6.)*t;
+  h -= .10*t*t;
+  return vec3(cos(a)*r, h, sin(a)*r);
 }
+float kat(float x){ return abs(fract(x) - .5)*4. - 1.; }
+vec3 surf(vec3 q){
+  if (mod_ == 0) return gulYaprak(q);
+  if (mod_ == 1) {                                   // kâğıt
+    float a = q.x*2.*PI, v = q.y, j = ek.x;
+    float pil = kat(q.x*17. + .10*sin(a*3.));
+    if (j > 1.5) {                                   // alttaki etek
+      float r = mix(.24, .74, pow(v, .8)) + pil*.08*v;
+      return vec3(cos(a)*r, -2.15 - v*(.78 + .10*sin(a*5.)), sin(a)*r);
+    }
+    float tepe = .22 - j*.42 + .17*sin(a*3. + j*2.1 + .6) + .09*sin(a*7. + j*1.7) + pil*.05;
+    float r = mix(.24, 1.80 + j*.10, pow(v, .90)) + pil*.06*v + j*.07*v + .05*sin(a*5.)*v*v;
+    r += .16*pow(v, 9.);
+    return vec3(cos(a)*r, mix(-2.15, tepe, v), sin(a)*r);
+  }
+  if (mod_ == 2) {                                   // yeşil yaprak
+    float s = q.x, k = q.y*2. - 1.;
+    float w = pow(sin(PI*pow(s, .72)), .85)*.25*k;
+    return vec3(.42*s*s - abs(w)*.30, s*.98 - .12*s*s, w);
+  }
+  if (mod_ == 3) {                                   // kurdele
+    float yan = ek.y, k = q.y - .5;
+    if (ek.x < .5) { float a = q.x*2.*PI; return vec3(cos(a)*.31, -2.15 + k*.26, sin(a)*.31); }
+    if (ek.x < 1.5) {
+      float f = q.x*2.*PI, g = sin(f*.5);
+      return vec3(yan*.92*g, -2.12 + k*mix(.11, .46, g) + .17*g*g, .42 + .22*sin(f)*g + .04*sin(k*9.)*g);
+    }
+    float s = q.x;
+    return vec3(yan*(.05 + .40*s) + k*.24*(.5 + s*.6), -2.17 - s*(.95 + yan*.10) - abs(k)*.18*s, .44 + .42*s + .06*sin(s*7. + yan));
+  }
+  return q;
+}
+vec3 dunya(vec3 q){ return M*(surf(q)*boy) + yer; }
 vec3 view(vec3 v){
   float c = cos(yaw), s = sin(yaw);
   v = vec3(c*v.x + s*v.z, v.y, -s*v.x + c*v.z);
-  v.x += sway*(v.y + 4.)*.12;
+  v.x += sway*(v.y + 2.5)*.10;
   c = cos(pitch); s = sin(pitch);
   return vec3(v.x, c*v.y - s*v.z, s*v.y + c*v.z);
 }
 void main(){
-  vec2 e = mod_ == 0 ? vec2(.012, .0007) : vec2(.01);
-  vec3 a = view(surf(p));
-  vec2 d = vec2(p.x > .5 ? -e.x : e.x, p.y > .5 ? -e.y : e.y);
-  vec3 du = (view(surf(p + vec2(d.x, 0.))) - a)*sign(d.x);
-  vec3 dv = (view(surf(p + vec2(0., d.y))) - a)*sign(d.y);
-  vec3 n = cross(du, dv);
-  N = n/max(length(n), 1e-7);
+  vec3 w = dunya(p), a = view(w);
+  if (mod_ == 4) N = vec3(0., 0., 1.);
+  else {
+    vec2 e = mod_ == 1 ? vec2(.0016, .02) : vec2(.02);
+    vec2 d = vec2(p.x > .5 ? -e.x : e.x, p.y > .5 ? -e.y : e.y);
+    vec3 du = (view(dunya(p + vec3(d.x, 0., 0.))) - a)*sign(d.x);
+    vec3 dv = (view(dunya(p + vec3(0., d.y, 0.))) - a)*sign(d.y);
+    vec3 n = cross(du, dv);
+    N = n/max(length(n), 1e-7);
+  }
   uv = p;
-  float k = 7./(7. - a.z);
+  derin = length(w);
+  float k = 9./(9. - a.z);
   vec2 px = vec2(a.x, a.y - lift)*S*k;
   gl_Position = vec4(px.x/(res.x*.5), (px.y + res.y*.5 - cy)/(res.y*.5), -a.z/12., 1.);
+  gl_PointSize = nokta*k*(.7 + .6*fract(p.x*37.));
   sy = gl_Position.y;
 }`;
 const FS = `#version 300 es
 precision highp float; precision highp int;
-in vec3 N; in vec2 uv; in float sy;
+in vec3 N; in vec3 uv; in float sy; in float derin;
 uniform int mod_;
+uniform vec3 koyu, orta, acikR;
+uniform vec4 ek;
 out vec4 o;
 void main(){
-  vec3 n = normalize(N); if (n.z < 0.) n = -n;
-  float dif = max(dot(n, normalize(vec3(-.45, .75, .6))), 0.);
-  float arka = max(dot(n, normalize(vec3(.9, .1, .15))), 0.);
-  float kenar = pow(1. - n.z, 3.);
+  vec3 n = normalize(N); bool arkaYuz = n.z < 0.; if (arkaYuz) n = -n;
+  vec3 L = normalize(vec3(-.42, .72, .62));
+  float dif = max(dot(n, L)*.8 + .2, 0.);
+  float dolgu = max(dot(n, normalize(vec3(.85, .05, .35))), 0.);
+  float kenar = pow(1. - n.z, 2.5);
+  float par = pow(max(dot(n, normalize(L + vec3(0., 0., 1.))), 0.), 26.);
   vec3 c;
   if (mod_ == 0) {
-    float x = uv.x;
-    float ao = mix(.1, 1., smoothstep(.25, .98, x));
-    vec3 t = mix(vec3(.30,.005,.04), vec3(.66,.018,.075), smoothstep(.2,.9,x));
-    t = mix(t, vec3(.98,.27,.25), smoothstep(.88,1.,x)*.5);
-    c = t*(.26 + 1.0*dif)*ao;
-    c += vec3(1.,.38,.36)*kenar*.30*ao;
-    c += vec3(.95,.30,.18)*arka*.16*ao;
+    float t = uv.z/29., u = uv.x*2. - 1., v = uv.y;
+    float ao = mix(.10, 1., smoothstep(.30, .95, v))*mix(.62, 1., smoothstep(0., .5, t));
+    vec3 r = mix(koyu, orta, smoothstep(.30, .86, v));
+    float uc = smoothstep(.80, 1., v + .10*pow(abs(u), 3.));
+    r = mix(r, acikR, uc*.60);
+    float damar = sin(u*34. + sin(v*9.)*1.2)*.5 + .5;
+    r *= 1. - .07*damar*smoothstep(.2, .7, v)*(1. - uc);
+    c = mix(koyu*.55, r*1.06, clamp((.24 + .95*dif)*ao, 0., 1.));
+    c += acikR*kenar*.26*ao + acikR*dolgu*.12*ao + vec3(1., .9, .85)*par*.07*ao;
+    c *= mix(.45, 1., smoothstep(1.35, 1.95, derin));
+  } else if (mod_ == 1) {
+    vec3 r = ek.x < .5 ? vec3(.95, .87, .80) : (ek.x < 1.5 ? vec3(.80, .58, .55) : vec3(.86, .68, .64));
+    float g = .34 + .74*dif;
+    if (ek.x < 1.5) g *= mix(.62, 1., smoothstep(.0, .7, uv.y));
+    c = mix(vec3(.34, .15, .16), r, clamp(g, 0., 1.)) + r*dolgu*.10;
+    float yaldiz = smoothstep(.972, .980, uv.y);
+    c = mix(c, vec3(.98, .74, .42)*(.45 + .8*dif), yaldiz);
+  } else if (mod_ == 2) {
+    float damar = smoothstep(.045, .0, abs(uv.y - .5))*.35 + (sin(uv.x*52. - abs(uv.y - .5)*34.)*.5 + .5)*.07;
+    vec3 r = mix(vec3(.13, .27, .19), vec3(.36, .52, .40), damar + ek.x*.45);
+    c = r*(.22 + .95*dif) + vec3(.65, .85, .72)*(kenar*.18 + par*.16);
+    c *= mix(.35, 1., smoothstep(1.3, 1.9, derin));
+  } else if (mod_ == 3) {
+    vec3 r = vec3(.50, .03, .09);
+    c = r*(.25 + .95*dif) + vec3(1., .55, .5)*(par*.45 + kenar*.12);
   } else {
-    float damar = mod_ == 2 ? smoothstep(.05, .0, abs(uv.y - .5))*.25 : 0.;
-    vec3 t = vec3(.10,.30,.15) + damar*vec3(.3,.5,.25);
-    c = t*(.3 + 1.0*dif) + vec3(.45,.75,.5)*kenar*.22;
+    vec2 q = gl_PointCoord*2. - 1.; q.y = -q.y;
+    float d = dot(q, q); if (d > 1.) discard;
+    vec3 m = vec3(q, sqrt(1. - d));
+    c = vec3(1., .97, .91)*(.66 + .42*max(dot(m, L), 0.));
   }
-  float al = smoothstep(-1., -.55, sy);
-  o = vec4(pow(c, vec3(.88))*al, al);
+  float al = smoothstep(-1., -.72, sy);
+  o = vec4(pow(c, vec3(.86))*al, al);
 }`;
 
 const gulC = $("gul");
 const gl = gulC.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: true });
 let U = {}, aglar = {};
-function izgara(a, b, u0) {
+function izgara(a, b, kac = 1) {
   const v = [], ix = [];
-  for (let j = 0; j <= b; j++) for (let i = 0; i <= a; i++) v.push(u0 + (1 - u0) * i / a, j / b);
-  for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) {
-    const k = j * (a + 1) + i;
-    ix.push(k, k + 1, k + a + 1, k + 1, k + a + 2, k + a + 1);
+  for (let m = 0; m < kac; m++) {
+    const o = m * (a + 1) * (b + 1);
+    for (let j = 0; j <= b; j++) for (let i = 0; i <= a; i++) v.push(i / a, j / b, m);
+    for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) {
+      const k = o + j * (a + 1) + i;
+      ix.push(k, k + 1, k + a + 1, k + 1, k + a + 2, k + a + 1);
+    }
   }
+  return agKur(v, ix);
+}
+function agKur(v, ix) {
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  if (!ix) return { vao, n: v.length / 3 };
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW);
   return { vao, n: ix.length };
 }
+
+// Buketin dizilişi (her açılışta aynı görünsün diye sabit tohumlu)
+let tohum = 11;
+const rst = () => (tohum = (tohum * 16807) % 2147483647) / 2147483647;
+// aci: tepeden uzaklık, yon: çevredeki yer → o yöne bakan eksen takımı
+function eksen(aci, yon, don) {
+  const y = [Math.sin(aci) * Math.cos(yon), Math.cos(aci), Math.sin(aci) * Math.sin(yon)];
+  const x0 = [Math.cos(aci) * Math.cos(yon), -Math.sin(aci), Math.cos(aci) * Math.sin(yon)];
+  const z0 = [-Math.sin(yon), 0, Math.cos(yon)];
+  const c = Math.cos(don), s = Math.sin(don);
+  const x = x0.map((q, i) => q * c + z0[i] * s), z = x0.map((q, i) => -q * s + z0[i] * c);
+  return { y, M: new Float32Array([...x, ...y, ...z]) };
+}
+const RENK = {
+  kirmizi: [[.20, .002, .018], [.66, .018, .055], [.96, .20, .20]],
+  bordo:   [[.10, .002, .018], [.34, .010, .050], [.66, .10, .15]],
+  pudra:   [[.55, .13, .16],   [.93, .52, .50],   [1., .82, .77]],
+  krem:    [[.66, .38, .26],   [.97, .83, .70],   [1., .96, .89]]
+};
+const guller = [];
+function gulEkle(aci, yon, renk, boy) {
+  const e = eksen(aci, yon, rst() * 6.28), r = 1.36;
+  guller.push({ M: e.M, yer: e.y.map(q => q * r), renk: RENK[renk], boy, gec: guller.length * .11 });
+}
+gulEkle(.04, 0, "kirmizi", .74);
+["pudra", "kirmizi", "bordo", "krem", "kirmizi", "bordo"].forEach((r, i) => gulEkle(.60 + rst() * .04, i * 1.0472 + .2, r, .66 + rst() * .06));
+["kirmizi", "krem", "bordo", "kirmizi", "pudra", "bordo", "kirmizi", "krem", "kirmizi", "pudra"].forEach((r, i) => gulEkle(1.10 + rst() * .05, i * .62832 + .45, r, .62 + rst() * .07));
+const dallar = [];
+for (let i = 0; i < 20; i++) {   // dış güllerin arasından dışa doğru kıvrılan yapraklar
+  const e = eksen(1.12 + (i % 2) * .16 + rst() * .06, Math.floor(i / 2) * .62832 + .764 + (i % 2 ? .12 : -.08), (rst() - .5) * .8);
+  dallar.push({ M: e.M, yer: e.y.map(q => q * 1.28), boy: .86 + rst() * .22, ton: rst() });
+}
+// minik beyaz çiçekler yalnızca güllerin arasındaki boşluklara
+const cicekler = [];
+for (let i = 0; i < 400; i++) {
+  const m = eksen(.2 + rst() * 1.2, rst() * 6.28, 0).y;
+  if (guller.some(g => (m[0] * g.yer[0] + m[1] * g.yer[1] + m[2] * g.yer[2]) / 1.36 > .952)) continue;
+  const r = 1.74 + rst() * .2;
+  for (let k = 0; k < 7; k++) cicekler.push(...m.map(q => q * r + (rst() - .5) * .20));
+}
+
 function glKur() {
   const pr = gl.createProgram();
   for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
@@ -234,8 +326,8 @@ function glKur() {
   gl.bindAttribLocation(pr, 0, "p"); gl.linkProgram(pr);
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(pr));
   gl.useProgram(pr);
-  for (const k of ["mod_","bloom","yaw","pitch","lift","S","sway","res","cy","leaf"]) U[k] = gl.getUniformLocation(pr, k);
-  aglar = { gul: izgara(27, 2300, .03), sap: izgara(60, 14, 0), yap: izgara(40, 14, 0) };
+  for (const k of ["mod_","bloom","yaw","pitch","lift","S","sway","res","cy","ek","M","yer","boy","nokta","koyu","orta","acikR"]) U[k] = gl.getUniformLocation(pr, k);
+  aglar = { gul: izgara(14, 15, 30), kagit: izgara(304, 14), yap: izgara(18, 8), kur: izgara(48, 6), cicek: agKur(cicekler) };
   gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
 }
 if (gl) {
@@ -243,31 +335,43 @@ if (gl) {
   gulC.addEventListener("webglcontextlost", e => e.preventDefault());
   gulC.addEventListener("webglcontextrestored", () => { glKur(); boyut(); });
 }
+const BIRIM = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const ciz = m => { gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0); };
+const yerlestir = (M, yer, boy) => { gl.uniformMatrix3fv(U.M, false, M); gl.uniform3fv(U.yer, yer); gl.uniform1f(U.boy, boy); };
 function gulCiz(t, yaw) {
   if (!gl || gl.isContextLost()) return;
-  const cik = cikis(t / 2.6), ac = yumusak((t - 1.5) / 4.6);
-  const kalp = sakin ? 0 : Math.pow(Math.max(0, Math.sin(t * 2.4)), 12) * .018;
+  const kalp = sakin ? 0 : Math.pow(Math.max(0, Math.sin(t * 2.4)), 12) * .012;
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.uniform1f(U.bloom, ac);
   gl.uniform1f(U.yaw, yaw);
-  gl.uniform1f(U.pitch, .78);
-  gl.uniform1f(U.lift, (1 - cik) * 5);
+  gl.uniform1f(U.pitch, .42);
+  gl.uniform1f(U.lift, (1 - cikis(t / 2.4)) * 8);
   gl.uniform1f(U.S, S * (1 + kalp));
-  gl.uniform1f(U.sway, sakin ? 0 : Math.sin(t * .7) * .1);
-  gl.uniform2f(U.res, W, H); gl.uniform1f(U.cy, cy + S * .25);
-  gl.uniform1i(U.mod_, 0); ciz(aglar.gul);
-  gl.uniform1i(U.mod_, 1); ciz(aglar.sap);
-  gl.uniform1i(U.mod_, 2);
-  const y = yumusak((t - 1) / 2.6);
-  for (const [yer, yon, boy] of [[1.15, .5, 1.25], [1.6, 3.5, 1.35], [2.3, 1.9, 1.2]]) {
-    gl.uniform4f(U.leaf, yer, yon, boy, y); ciz(aglar.yap);
+  gl.uniform1f(U.sway, sakin ? 0 : Math.sin(t * .7) * .12);
+  gl.uniform2f(U.res, W, H); gl.uniform1f(U.cy, cy);
+
+  gl.uniform1i(U.mod_, 0);
+  for (const g of guller) {
+    const b = yumusak((t - 1.3 - g.gec) / 3.4);
+    gl.uniform1f(U.bloom, b);
+    gl.uniform3fv(U.koyu, g.renk[0]); gl.uniform3fv(U.orta, g.renk[1]); gl.uniform3fv(U.acikR, g.renk[2]);
+    yerlestir(g.M, g.yer, g.boy * (.72 + .28 * b)); ciz(aglar.gul);
   }
-  for (let i = 0; i < 5; i++) { gl.uniform4f(U.leaf, .06, i * 1.2566 + .3, .75, .55 + .45 * ac); ciz(aglar.yap); }
+  gl.uniform1i(U.mod_, 2);
+  const y = yumusak((t - 1.2) / 2.8);
+  for (const d of dallar) { gl.uniform4f(U.ek, d.ton, 0, 0, 0); yerlestir(d.M, d.yer, d.boy * (.5 + .5 * y)); ciz(aglar.yap); }
+
+  yerlestir(BIRIM, [0, 0, 0], 1);
+  gl.uniform1i(U.mod_, 1);
+  for (const j of [0, 1, 2]) { gl.uniform4f(U.ek, j, 0, 0, 0); ciz(aglar.kagit); }
+  gl.uniform1i(U.mod_, 3);
+  for (const [tur, yan] of [[0, 0], [1, 1], [1, -1], [2, 1], [2, -1]]) { gl.uniform4f(U.ek, tur, yan, 0, 0); ciz(aglar.kur); }
+  gl.uniform1i(U.mod_, 4);
+  gl.uniform1f(U.nokta, S * dpr * .052 * yumusak((t - 3) / 2));
+  if (t > 3) { gl.bindVertexArray(aglar.cicek.vao); gl.drawArrays(gl.POINTS, 0, aglar.cicek.n); }
 }
 
-/* ---------- 50 dil: 10 sıra, her sırada 5 söz ---------- */
-const SIRA = 10, ADET = 5;
+/* ---------- Diller: 10 sıra, her sırada 2 söz ---------- */
+const SIRA = 10, ADET = 2;
 const sozler = DILLER.map(([yazi, dil, kod], i) => {
   const el = document.createElement("span");
   el.className = "soz"; el.textContent = yazi; el.lang = kod; el.dir = "auto";
@@ -293,7 +397,7 @@ function sozCiz(t, don) {
     let x = cx + Math.sin(a) * r * (1 + z * .1);
     let y = ust + (alt - ust) * v + z * H * .016;
     // gülün önünden geçerken solsun, çiçek kapanmasın
-    const dx = (x - cx) / (S * 1.6), dy = (y - cy - S * .1) / (S * 1.3);
+    const dx = (x - cx) / (S * 2.45), dy = (y - cy - S * .25) / (S * 2.6);
     const ort = Math.exp(-Math.pow(dx * dx + dy * dy, 2));
     x = cx + (x - cx) * g; y = cy + (y - cy) * g;
     const d = (z + 1) / 2, olcek = (.6 + .4 * d) * (.3 + .7 * g);
@@ -330,23 +434,40 @@ const isik = document.createElement("canvas"); isik.width = isik.height = 64;
 const ras = (a, b) => a + Math.random() * (b - a);
 const zerreler = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), r: ras(3, 11), h: ras(.006, .02), f: ras(0, 6.28) }));
 const yapraklar = [];
-function yaprakEkle(x, y, patla) {
-  if (yapraklar.length > 110) return;
-  const a = ras(0, 6.28), g = patla ? ras(60, 300) : 0;
-  yapraklar.push({ x, y, vx: Math.cos(a) * g, vy: Math.sin(a) * g - (patla ? 130 : 0), b: ras(7, 15), a: ras(0, 6.28), d: ras(-1.6, 1.6), f: ras(0, 6.28), s: ras(1.2, 2.6), renk: ["#c4152f", "#a30d28", "#e0394a"][Math.floor(ras(0, 3))], yas: 0 });
+const yaprakResim = [["#5c0412", "#c4122c", "#f4555a"], ["#2c0209", "#6d0a1c", "#a92a3c"], ["#c8737a", "#efa7a3", "#ffe0d8"], ["#d9a988", "#f6dcc4", "#fff6ea"]].map(([a, b, d]) => {
+  const c = document.createElement("canvas"); c.width = c.height = 96;
+  const k = c.getContext("2d"), g = k.createRadialGradient(48, 92, 4, 48, 46, 56);
+  g.addColorStop(0, a); g.addColorStop(.6, b); g.addColorStop(1, d);
+  k.fillStyle = g; k.beginPath(); k.moveTo(48, 92);
+  k.bezierCurveTo(4, 72, -2, 14, 34, 8); k.quadraticCurveTo(45, 6, 49, 13);
+  k.quadraticCurveTo(54, 5, 66, 9); k.bezierCurveTo(98, 18, 92, 72, 48, 92); k.fill();
+  return c;
+});
+function yaprakEkle(x, y, vx, vy) {
+  if (yapraklar.length > 120) return;
+  yapraklar.push({ x, y, vx, vy, b: ras(.13, .27) * S, a: ras(0, 6.28), d: ras(-2.2, 2.2), f: ras(0, 6.28), s: ras(1.4, 3), r: yaprakResim[Math.floor(ras(0, 4))], yas: 0 });
 }
-let siradaki = 7;
+function yaprakPatlat(x, y) {
+  for (let i = 0; i < 28; i++) { const a = ras(0, 6.28), g = ras(60, 320); yaprakEkle(x, y, Math.cos(a) * g, Math.sin(a) * g - 130); }
+}
+// buket dönerken kenarından, dönüş yönüne doğru yaprak kopar
+function yaprakSavur(donHizi) {
+  const a = ras(0, 6.28), yon = Math.sign(donHizi) || 1, g = S * ras(1.2, 2.6) * Math.min(2.6, .8 + Math.abs(donHizi) * .5);
+  yaprakEkle(cx + Math.sin(a) * S * 1.8, cy + Math.cos(a) * S * .75 - S * .5,
+    yon * Math.cos(a) * g + Math.sin(a) * g * .8, yon * -Math.sin(a) * g * .3 - ras(.3, 1.3) * S);
+}
+let siradaki = 4.5;
 function ucusanCiz(t, dt) {
   zc.clearRect(0, 0, W, H); zc.globalCompositeOperation = "lighter";
   const g = yumusak((t - .5) / 4);
-  zc.globalAlpha = .2 * g; const q = S * 5.2; zc.drawImage(isik, cx - q / 2, cy - q / 2, q, q);
+  zc.globalAlpha = .2 * g; const q = S * 8; zc.drawImage(isik, cx - q / 2, cy - q / 2, q, q);
   for (const z of zerreler) {
     if (!sakin) z.y -= z.h * dt; if (z.y < -.03) { z.y = 1.03; z.x = Math.random(); }
     zc.globalAlpha = g * (.25 + .55 * Math.pow(Math.sin(t * .8 + z.f) * .5 + .5, 2));
     zc.drawImage(isik, z.x * W + Math.sin(t * .4 + z.f) * 18 - z.r, z.y * H - z.r, z.r * 2, z.r * 2);
   }
   yc.clearRect(0, 0, W, H);
-  if (!sakin && t > siradaki) { siradaki = t + ras(1, 2.2); yaprakEkle(ras(0, W), -20, false); }
+  if (!sakin && t > siradaki) { const h = .3 + hiz; siradaki = t + ras(.16, .42) / Math.min(5, 1 + Math.abs(h)); yaprakSavur(h); }
   for (let i = yapraklar.length - 1; i >= 0; i--) {
     const p = yapraklar[i]; p.yas += dt;
     const k = Math.exp(-1.7 * dt);
@@ -356,10 +477,8 @@ function ucusanCiz(t, dt) {
     if (p.y > H + 30) { yapraklar.splice(i, 1); continue; }
     yc.save(); yc.translate(p.x, p.y); yc.rotate(p.a);
     yc.scale(1, .35 + .65 * Math.abs(Math.cos(p.yas * p.s + p.f)));
-    yc.globalAlpha = .9 * Math.min(1, p.yas * 5); yc.fillStyle = p.renk;
-    const b = p.b; yc.beginPath(); yc.moveTo(0, b);
-    yc.bezierCurveTo(-b * 1.2, b * .3, -b * .9, -b, 0, -b * .72);
-    yc.bezierCurveTo(b * .9, -b, b * 1.2, b * .3, 0, b); yc.fill(); yc.restore();
+    yc.globalAlpha = Math.min(1, p.yas * 4);
+    yc.drawImage(p.r, -p.b / 2, -p.b / 2, p.b, p.b); yc.restore();
   }
 }
 
@@ -381,7 +500,7 @@ const birak = e => {
   if (e.type === "pointerup" && !tut.oynadi) {
     const s = tut.hedef._s;
     if (s && zaman > GIRIS_SON) sec(s.i, 6);
-    else if (!sakin) for (let i = 0; i < 26; i++) yaprakEkle(e.clientX, e.clientY, true);
+    else if (!sakin) yaprakPatlat(e.clientX, e.clientY);
   }
   tut = null; sahne.classList.remove("tut");
 };
@@ -391,7 +510,7 @@ sahne.addEventListener("pointercancel", birak);
 /* ---------- Döngü ---------- */
 function boyut() {
   W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
-  S = Math.min(W * .31, H * .215); cx = W / 2; cy = H * .4;
+  S = Math.min(W * .185, H * .136); cx = W / 2; cy = H * .37;
   for (const c of [gulC, $("zerre"), $("yaprak")]) { c.width = W * dpr; c.height = H * dpr; }
   zc.setTransform(dpr, 0, 0, dpr, 0, 0); yc.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (gl) gl.viewport(0, 0, gulC.width, gulC.height);
@@ -408,7 +527,7 @@ function kare(simdi) {
   const dt = Math.min(.05, (simdi - onceki) / 1000); onceki = simdi; zaman += dt;
   if (!tut) { don += hiz * dt; hiz *= Math.exp(-2.2 * dt); }
   ucusanCiz(zaman, dt);
-  gulCiz(zaman, don + (sakin ? .4 : zaman * .16));
+  gulCiz(zaman, don + (sakin ? .4 : zaman * .3));
   sozCiz(zaman, don);
   if (zaman > GIRIS) $("alt").classList.add("gor");
   if (zaman > GIRIS_SON) {
