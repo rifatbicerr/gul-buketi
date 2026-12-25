@@ -18,6 +18,8 @@
    Boş bırakırsan o satır görünmez.                    */
 const AYAR = {
   isim: "Merve",   // örnek: "Canım Elif"
+  giris: "Seni tüm dillerde çok seviyorum",   // site ilk açılınca çıkan yazı
+  hitap: "çokomelim",                          // onun yanındaki renkli kelime
   imza: ""    // örnek: "Her dilde, her gün. — Rıfat"
 };
 /* ================================================== */
@@ -50,6 +52,8 @@ const AYAR = {
   }
   .soz.secili { color: #ffb38a; }
   :is(.soz, #buyuk):is(:lang(ja), :lang(ko), :lang(zh), :lang(ar), :lang(fa), :lang(ur), :lang(hi), :lang(bn), :lang(th), :lang(ka)) { font-style: normal; }
+  #buyuk .h { color: #ffb38a; white-space: nowrap; }
+  #buyuk.giris { font-size: clamp(31px, 4.4vw, 58px); }
   #alt {
     position: absolute; z-index: 5; left: 0; right: 0; bottom: 0;
     padding: 70px 20px calc(26px + env(safe-area-inset-bottom));
@@ -74,7 +78,7 @@ const AYAR = {
   <canvas id="yaprak" aria-hidden="true"></canvas>
   <div id="alt">
     <p id="isim"></p>
-    <div id="degisen"><h1 id="buyuk">Seni seviyorum</h1><p id="dil">Türkçe</p></div>
+    <div id="degisen"><h1 id="buyuk" class="giris"></h1><p id="dil">&nbsp;</p></div>
     <p id="imza"></p>
   </div>
 </main>
@@ -108,6 +112,7 @@ const yumusak = x => { x = kis(x); return x * x * (3 - 2 * x); };
 const cikis = x => 1 - Math.pow(1 - kis(x), 3);
 $("isim").textContent = AYAR.isim;
 $("imza").textContent = AYAR.imza;
+{ const h = document.createElement("span"); h.className = "h"; h.textContent = AYAR.hitap; $("buyuk").append(AYAR.giris + " ", h); }
 
 let W, H, S, cx, cy, dpr;
 
@@ -306,15 +311,14 @@ function sozCiz(t, don) {
 let secili = -1, sonraki = 0, gecis;
 function sec(i, sure) {
   if (secili >= 0) sozler[secili].el.classList.remove("secili");
-  const ilk = secili < 0;
   secili = i; sozler[i].el.classList.add("secili"); sonraki = zaman + sure;
   const yaz = () => {
     const [y, d, k] = DILLER[i], b = $("buyuk");
-    b.textContent = y; b.lang = k; b.dir = "auto"; $("dil").textContent = d;
+    b.textContent = y; b.lang = k; b.dir = "auto"; b.classList.remove("giris"); $("dil").textContent = d;
     $("degisen").classList.remove("git");
   };
   clearTimeout(gecis);
-  if (ilk) yaz(); else { $("degisen").classList.add("git"); gecis = setTimeout(yaz, 280); }
+  $("degisen").classList.add("git"); gecis = setTimeout(yaz, 280);
 }
 
 /* ---------- Işık zerreleri ve düşen yapraklar ---------- */
@@ -376,7 +380,7 @@ const birak = e => {
   if (!tut || e.pointerId !== tut.id) return;
   if (e.type === "pointerup" && !tut.oynadi) {
     const s = tut.hedef._s;
-    if (s && zaman > SOZ_BAS) sec(s.i, 6);
+    if (s && zaman > GIRIS_SON) sec(s.i, 6);
     else if (!sakin) for (let i = 0; i < 26; i++) yaprakEkle(e.clientX, e.clientY, true);
   }
   tut = null; sahne.classList.remove("tut");
@@ -397,15 +401,18 @@ addEventListener("resize", boyut);
 if (document.fonts) document.fonts.ready.then(olc);
 boyut();
 
-let zaman = sakin ? 20 : 0, onceki = performance.now();
+let zaman = sakin ? 20 : 0;
+const GIRIS = zaman + .9, GIRIS_SON = zaman + 7.5;   // açılış cümlesi bu aralıkta durur
+let onceki = performance.now();
 function kare(simdi) {
   const dt = Math.min(.05, (simdi - onceki) / 1000); onceki = simdi; zaman += dt;
   if (!tut) { don += hiz * dt; hiz *= Math.exp(-2.2 * dt); }
   ucusanCiz(zaman, dt);
   gulCiz(zaman, don + (sakin ? .4 : zaman * .16));
   sozCiz(zaman, don);
-  if (zaman > SOZ_BAS + .6) {
-    if (secili < 0) { $("alt").classList.add("gor"); sec(0, 7); }
+  if (zaman > GIRIS) $("alt").classList.add("gor");
+  if (zaman > GIRIS_SON) {
+    if (secili < 0) sec(0, 5);
     else if (zaman > sonraki) sec((secili + 1) % DILLER.length, 3.2);
   }
   requestAnimationFrame(kare);
